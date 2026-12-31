@@ -1,0 +1,24 @@
+:root {
+    --ab-navy: #102e40;
+    --ab-blue: #00567d;
+    --ab-orange: #ef702f;
+    --ab-bg: #f3f5f7;
+    --ab-line: #d7e1e8;
+}
+body { background: var(--ab-bg); color: var(--ab-navy); font-family: "Segoe UI", Arial, sans-serif; }
+h1, h3, h5 { color: var(--ab-navy); font-weight: 700; }
+h3 { font-size: clamp(1.3rem, 3vw, 1.85rem); margin-bottom: 1.4rem; }
+h3::before { content: ""; display: inline-block; height: .83em; width: 5px; background: var(--ab-orange); margin-right: .6rem; border-radius: 4px; }
+label { font-size: .92rem; font-weight: 600; margin-bottom: .35rem; }
+.card { background: #f8fafc; border-color: var(--ab-line); border-radius: 14px; }
+.form-control, .form-select { border-color: #bfced9; border-radius: 8px; min-height: 42px; }
+.form-control:focus, .form-select:focus { border-color: var(--ab-blue); box-shadow: 0 0 0 .2rem #00567d24; }
+.form-check-input:checked { background-color: var(--ab-blue); border-color: var(--ab-blue); }
+.btn { border-radius: 8px; font-weight: 600; padding: .6rem 1rem; }
+.btn.btn-primary { color: #102332; background: var(--ab-orange); border-color: var(--ab-orange); }
+.btn.btn-primary:hover { background: #ff955e; }
+.btn.btn-success { color: white; background: var(--ab-blue); border-color: var(--ab-blue); }
+.btn.btn-success:hover { background: var(--ab-navy); }
+a:focus-visible, button:focus-visible { outline: 3px solid #ef702f; outline-offset: 3px; }
+.loading-progress circle:last-child { stroke: var(--ab-blue); }
+@media print { body { background: white; } }
