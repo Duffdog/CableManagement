@@ -1,38 +1,60 @@
 name: Deploy to GitHub Pages
 
-# Run workflow on every push to the master branch
 on:
   push:
-    branches: [ main ]
+    branches: [main]
+  pull_request:
+    branches: [main]
+
 permissions:
-  contents: write
+  contents: read
+
 jobs:
-  deploy-to-github-pages:
-    # use ubuntu-latest image to run steps on
+  build:
     runs-on: ubuntu-latest
     steps:
-      # uses GitHub's checkout action to checkout code form the master branch
-      - uses: actions/checkout@v4
-      # sets up .NET Core SDK 3.1
-      - name: Setup .NET Core SDK
-        uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: 9.0
-      # publishes Blazor project to the release-folder
-      - name: Publish .NET Core Project
+          dotnet-version: '10.0.x'
+
+      - name: Publish Blazor WebAssembly
         run: dotnet publish Test/Test.csproj -c Release -o release --nologo
-      # changes the base-tag in index.html from '/' to 'CableManagement' to match GitHub Pages repository subdirectory
-      - name: Change base-tag in index.html from / to CableManagement
-        run: sed -i 's/<base href="\/" \/>/<base href="\/CableManagement\/" \/>/g' release/wwwroot/index.html
-      # copy index.html to 404.html to serve the same file when a file is not found
-      - name: copy index.html to 404.html
-        run: cp release/wwwroot/index.html release/wwwroot/404.html
-      # add .nojekyll file to tell GitHub pages to not treat this as a Jekyll project. (Allow files and folders starting with an underscore)
-      - name: Add .nojekyll file
-        run: touch release/wwwroot/.nojekyll
-      # commit build to gh-pages
-      - name: Commit wwwroot to GitHub Pages
-        uses: JamesIves/github-pages-deploy-action@v4
+
+      - name: Prepare and check GitHub Pages
+        working-directory: release/wwwroot
+        run: |
+          sed -i 's|<base href="/" />|<base href="/CableManagement/" />|' index.html
+          grep -Fq '<base href="/CableManagement/" />' index.html
+          test -s _framework/blazor.webassembly.js
+          test -s sample-data/Cable.json
+          test -s sample-data/weather.json
+          cp index.html 404.html
+          touch .nojekyll
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push'
+        with:
+          name: site
+          path: release/wwwroot
+          include-hidden-files: true
+
+  deploy:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: site
+          path: release/wwwroot
+
+      - uses: JamesIves/github-pages-deploy-action@v4
         with:
           branch: gh-pages
           folder: release/wwwroot
