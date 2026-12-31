@@ -4,7 +4,7 @@ namespace Test.Pages;
 public static class MoteurCheminement
 {
     public record Ligne(string Type, string Reference, string Famille, double Diametre, int Quantite);
-    public record Point(double X, double Y, double Rayon, string Type);
+    public record Point(double X, double Y, double Rayon, string Type, string Reference, string Famille);
     public record Solution(double Largeur, double Hauteur, double Utile, double Aire,
         double Besoin, int Couches, double DebutEcart, double Ecart, IReadOnlyList<Point> Positions)
     {
@@ -67,7 +67,7 @@ public static class MoteurCheminement
                     for (int i = 0; i < l.Quantite; i++)
                     {
                         int rang = i / colonnes;
-                        places.Add(new(x + (i % colonnes + .5) * d, Hauteur - (rang + .5) * d, d / 2, l.Type));
+                        places.Add(new(x + (i % colonnes + .5) * d, Hauteur - (rang + .5) * d, d / 2, l.Type, l.Reference, l.Famille));
                         couches = Math.Max(couches, rang + 1);
                     }
                     x += colonnes * d;
@@ -101,7 +101,7 @@ public static class MoteurCheminement
                         double centre = Math.Max(x + r, R - corde);
                         if (centre <= R + corde + Epsilon)
                         {
-                            places.Add(new(centre, y+r, r, l.Type));
+                            places.Add(new(centre, y+r, r, l.Type, l.Reference, l.Famille));
                             x = centre+r;
                             hauteur = Math.Max(hauteur, d);
                             pose = true;
