@@ -1,13 +1,22 @@
 ﻿@page "/"
 @inject HttpClient Http
 <PageTitle>Dimensionnement · Abarnou</PageTitle>
-<h3>Dimensionnement du cheminement</h3>
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <h3>Dimensionnement du cheminement</h3>
+    <button class="btn btn-success w-auto" disabled="@(_base == null)" @onclick="() => _bibliotheque = !_bibliotheque">@(_bibliotheque ? "Retour au calculateur" : "Bibliothèque de câbles")</button>
+</div>
+@if (_alerte != null) { <p class="alert alert-warning">@_alerte</p> }
 @if (_cableTypes == null)
 {
     <p>Chargement du catalogue…</p>
 }
 else
 {
+@if (_bibliotheque)
+{
+    <Bibliotheque Origine="_base!" Personnels="_perso" Utilises="_cables" Sauver="Sauver" Choisir="ChoisirCable" />
+}
+<div hidden="@_bibliotheque">
 <div class="studio">
     <div class="inputs">
         <section>
@@ -83,6 +92,18 @@ else
                         <label>Qté<input class="form-control" type="number" min="1" max="999" @bind="cable.Quantity" @bind:after="Actualiser" /></label>
                         <button class="remove" aria-label="Supprimer la ligne @(idx+1)" disabled="@(_cables.Count == 1)" @onclick="() => { SupprimerCable(idx); Actualiser(); }">×</button>
                     </div>
+                    @if (cable.DiameterMm > 0)
+                    {
+                        var fiche = Diametres.Lire(cable.Type,cable.Designation);
+                        <small style="grid-column:1/-1">
+                            @if (fiche != null)
+                            {
+                                <a href="@fiche.Url" target="_blank" rel="noopener">@fiche.Marque</a>
+                                <span> · Ø @fiche.Nature @F(fiche.Mm) mm · @(cable.Designation=="03IT09EGSF" ? "Valeur douteuse à confirmer" : fiche.Mm==cable.DiameterMm ? "Même valeur" : "Écart à vérifier avant utilisation")</span>
+                            }
+                            else { <span>Vérifier le diamètre sur la fiche du câble retenu.</span> }
+                        </small>
+                    }
                 </div>
             }
             <button class="btn btn-success" @onclick="() => { AjouterCable(); Actualiser(); }">＋ Ajouter un câble</button>
@@ -151,8 +172,52 @@ else
                 Selection="Choisir" Fermer="FermerComparatif" />
         </div>
     }
+</div>
 }
 @code {
+    [Inject] private IJSRuntime Js { get; set; } = default!;
+    private const string Cle = "Abarnou.CableManagement.perso.1";
+    private bool _bibliotheque;
+    private List<CableType>? _base;
+    private List<CablePerso> _perso = [];
+    private string? _alerte, _version;
+    private void Reunir()
+    {
+        _cableTypes = _base!.Select(t => new CableType { Type=t.Type, References=[.. t.References ?? []] }).ToList();
+        foreach (var item in _perso)
+        {
+            var famille = _cableTypes.FirstOrDefault(t => t.Type == item.Type);
+            if (famille == null) { famille = new() { Type=item.Type, References=[] }; _cableTypes.Add(famille); }
+            famille.References!.Add(new() { Designation=item.Designation, DiameterMm=item.DiameterMm });
+        }
+    }
+    private async Task<bool> Sauver(List<CablePerso> valeurs)
+    {
+        try
+        {
+            if (_alerte != null || await Js.InvokeAsync<string?>("localStorage.getItem", Cle) != _version) return false;
+            var json = CablePerso.Encoder(valeurs);
+            await Js.InvokeVoidAsync("localStorage.setItem", Cle, json);
+            _version=json;
+            _perso=valeurs;
+            Reunir();
+            StateHasChanged();
+            return true;
+        }
+        catch (JSException) { return false; }
+    }
+    private void ChoisirCable(CablePerso item)
+    {
+        var ligne = _cables.FirstOrDefault(c => string.IsNullOrEmpty(c.Type));
+        if (ligne == null) { ligne = new(); _cables.Add(ligne); }
+        ligne.Type=item.Type;
+        ligne.Designation=item.Designation;
+        ligne.DiameterMm=item.DiameterMm;
+        ligne.Category=item.Type is "Instrumentation" or "Ethernet (RJ45)" ? "Courant faible" : "Courant fort";
+        _bibliotheque=false;
+        Actualiser();
+    }
+
     private MoteurCheminement.Variante[] _variantes = [];
     private ElementReference _titreCoupe, _comparatif;
     private bool _ouvert, _focusComparatif, _focusCoupe, _manuel;
@@ -248,7 +313,17 @@ else
 
     protected override async Task OnInitializedAsync()
     {
-        _cableTypes = await Http.GetFromJsonAsync<List<CableType>>("sample-data/Cable.json");
+        _base = await Http.GetFromJsonAsync<List<CableType>>("sample-data/Cable.json") ?? [];
+        try
+        {
+            _version=await Js.InvokeAsync<string?>("localStorage.getItem", Cle);
+            if (_version != null) _perso = CablePerso.Decoder(_version, _base, []);
+        }
+        catch (Exception ex) when (ex is JSException or System.Text.Json.JsonException or InvalidDataException)
+        {
+            _alerte="Bibliothèque locale inaccessible ou incompatible. Catalogue initial seul, sauvegarde désactivée.";
+        }
+        Reunir();
     }
 
     private void AjouterCable()
