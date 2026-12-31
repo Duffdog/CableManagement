@@ -1,0 +1,22 @@
+.library{color:var(--ab-navy);font-size:.92rem}
+.bar,.actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+h4,.bar strong{margin:0 auto 0 0;font-weight:700}
+button,.upload,input,select,.bar a{background:white;border:1px solid #cad6de;border-radius:8px;padding:8px 11px;font:inherit;color:var(--ab-blue);min-width:0}
+button,.upload,.bar a{cursor:pointer;font-weight:600;margin:0;font-size:.85rem}
+.upload{position:relative;overflow:hidden}
+.upload ::deep input{position:absolute;inset:0;opacity:0;width:100%;cursor:pointer}
+.upload:focus-within{outline:2px solid orange}
+button:first-of-type:not(:disabled){background:var(--ab-blue);color:white}
+button:hover,.upload:hover{border-color:var(--ab-orange)}
+button:disabled{opacity:.5}
+.filters,.entry{display:grid;align-items:center;gap:12px;grid-template-columns:1.55fr 1fr 1fr;margin:14px 0}
+.entry{grid-template-columns:1.3fr .65fr 1.15fr 1.15fr;border-top:1px solid var(--ab-line);margin:0;padding:13px 10px;overflow-wrap:anywhere}
+.labels{background:var(--ab-navy);color:white;margin-top:12px;border-radius:8px 8px 0 0}
+.entry:not(.labels):hover,.editor{background:#f2f7fa}
+.editor{padding:18px;border-radius:10px}
+label input{display:block;width:100%;margin-top:5px}
+.notice,.same{display:inline-block;font-size:.76rem;font-weight:700;border-radius:20px;padding:4px 8px;background:#fff0df;color:#973d12}
+.same{background:#dff7ef;color:#075c48}
+p,small{font-size:.84rem;color:#516678;margin:12px 0}
+[role=status]:not(:empty){border-left:4px solid var(--ab-orange);margin:12px 0;padding:8px 12px}
+@media(max-width:820px){.filters,.entry{grid-template-columns:1fr}.entry{gap:6px}.labels{display:none}.entry strong:before{content:"Ø utilisé : "}.bar h4{width:100%}}

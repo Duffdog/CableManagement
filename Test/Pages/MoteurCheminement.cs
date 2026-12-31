@@ -16,7 +16,20 @@ public static class MoteurCheminement
     private const double Hauteur = 54;
     private const double Epsilon = 1e-8;
 
+    public record Variante(int Dimension, double Utile, double Aire, double Besoin, Solution? Coupe)
+    {
+        public string Motif => Utile <= 0 ? "Écart trop large" :
+            Utile + Epsilon < Aire ? "Capacité insuffisante" :
+            Utile + Epsilon < Besoin ? "Réserve insuffisante" :
+            Coupe is null ? "Placement non trouvé" : "Placement complet";
+    }
+
     public static Solution? Calculer(IReadOnlyList<Ligne> lignes, bool fourreau,
+        double pourcentage, bool reserveLibre, double ecart, int limite) =>
+        Comparer(lignes, fourreau, pourcentage, reserveLibre, ecart, limite)
+            .FirstOrDefault(v => v.Coupe != null)?.Coupe;
+
+    public static IEnumerable<Variante> Comparer(IReadOnlyList<Ligne> lignes, bool fourreau,
         double pourcentage, bool reserveLibre, double ecart, int limite)
     {
         if (lignes.Count == 0 || lignes.Any(l => l.Quantite is < 1 or > 999 ||
@@ -24,13 +37,13 @@ public static class MoteurCheminement
             string.IsNullOrWhiteSpace(l.Reference) || string.IsNullOrWhiteSpace(l.Type)) ||
             !double.IsFinite(pourcentage) || pourcentage < 0 || pourcentage > 100 ||
             (reserveLibre && pourcentage >= 100) || !double.IsFinite(ecart) || ecart < 0 ||
-            limite is < 1 or > 9) return null;
+            limite is < 1 or > 9) yield break;
 
         var liste = lignes.OrderBy(l => l.Famille, StringComparer.Ordinal)
             .ThenByDescending(l => l.Diametre).ThenBy(l => l.Type, StringComparer.Ordinal)
             .ThenBy(l => l.Reference, StringComparer.Ordinal).ThenByDescending(l => l.Quantite).ToArray();
         bool mixte = liste.First().Famille != liste.Last().Famille;
-        if (fourreau && mixte) return null;
+        if (fourreau && mixte) yield break;
         if (!mixte) ecart = 0;
         double aire = liste.Sum(l => Math.PI / 4 * l.Diametre * l.Diametre * l.Quantite);
         double besoin = reserveLibre ? aire / (1 - pourcentage / 100) : aire * (1 + pourcentage / 100);
@@ -39,15 +52,20 @@ public static class MoteurCheminement
             // Coefficients hérités du projet, aucune valeur normative présumée.
             double utile = fourreau ? Math.PI * largeur * largeur / 4 * 0.333
                                      : (largeur - ecart) * Hauteur * 0.60;
-            if (utile + Epsilon < besoin || utile <= 0) continue;
+            if (utile + Epsilon < besoin || utile <= 0)
+            {
+                yield return new(largeur, Math.Max(0, utile), aire, besoin, null);
+                continue;
+            }
             if (fourreau)
             {
                 var places = EnFourreau(liste, largeur);
-                if (places != null)
-                    return new(largeur, largeur, utile, aire, besoin, 0, 0, 0, places);
+                yield return new(largeur, utile, aire, besoin, places == null ? null :
+                    new Solution(largeur, largeur, utile, aire, besoin, 0, 0, 0, places));
                 continue;
             }
             // Priorité à la plus petite largeur puis au moins de couches possible.
+            Solution? coupe = null;
             for (int max = 1; max <= limite; max++)
             {
                 var places = new List<Point>();
@@ -72,10 +90,12 @@ public static class MoteurCheminement
                     }
                     x += colonnes * d;
                 }
-                if (complet) return new(largeur, Hauteur, utile, aire, besoin, couches, debut, ecart, places);
+                if (!complet) continue;
+                coupe = new(largeur, Hauteur, utile, aire, besoin, couches, debut, ecart, places);
+                break;
             }
+            yield return new(largeur, utile, aire, besoin, coupe);
         }
-        return null;
     }
 
     // Rangées horizontales disjointes. La corde est calculée au rayon réduit R-r.

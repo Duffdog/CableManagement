@@ -1,0 +1,165 @@
+@using System.Globalization
+@{
+    var all = Origine.SelectMany(t=>(t.References ?? []).Select(r=>new CablePerso(t.Type,r.Designation,r.DiameterMm))).Concat(Personnels).ToList();
+    var results = all.Where(Match).ToList();
+    var page = Math.Min(_page, Math.Max(0,(results.Count-1)/15));
+}
+<div class="library">
+    <div class="bar">
+        <h4>Bibliothèque · @all.Count références</h4>
+        <button @onclick="() => Edit(null)">＋ Nouvelle référence</button>
+        @if (Personnels.Count>0)
+        {
+            <a download="Abarnou-Personnel.json" href="@Export">Exporter mes ajouts</a>
+        }
+        <label class="upload">Importer JSON<InputFile OnChange="Import" accept=".json" /></label>
+    </div>
+    <p>Les ajouts sont enregistrés dans ce navigateur uniquement. L’import ajoute des références sans écraser les tiennes. Exporte tes ajouts avant de changer de poste.</p>
+    <label>Fabricant et gamme
+        <select class="form-select" aria-label="Fabricant et gamme" @bind="_gamme" @bind:after="Reset">
+            <option value="">Toutes les gammes</option>
+            @foreach(var g in all.Select(x=>Diametres.Lire(x.Type,x.Designation)?.Marque).OfType<string>().Distinct().OrderBy(x=>x))
+            {
+                <option value="@g">@g</option>
+            }
+        </select>
+    </label>
+    <div class="filters">
+        <input aria-label="Recherche" placeholder="Rechercher un type, une référence…" @bind="_q" @bind:event="oninput" @bind:after="Reset" />
+        <select aria-label="Famille" @bind="_type" @bind:after="Reset">
+            <option value="">Toutes les familles</option>
+            @foreach(var t in all.Select(a=>a.Type).Distinct()){<option value="@t">@t</option>}
+        </select>
+        <select aria-label="Filtre" @bind="_filter" @bind:after="Reset">
+            <option value="">Toutes les références</option><option>Écarts</option><option>Identiques</option><option>À documenter</option><option>À confirmer</option><option>Mes ajouts</option>
+        </select>
+    </div>
+    @if (_editor)
+    {
+        <div class="editor">
+            <strong>@(_old==null ? "Ajouter une référence personnelle" : "Modifier ma référence")</strong>
+            <div class="filters">
+                <label>Type<input list="familles" maxlength="100" @bind="_t" /></label>
+                <datalist id="familles">@foreach(var t in all.Select(a=>Diametres.Nom(a.Type)).Distinct()){<option value="@t"></option>}</datalist>
+                <label>Référence et gamme<input maxlength="100" @bind="_d" /></label>
+                <label>Ø extérieur (mm)<input inputmode="decimal" @bind="_mm" /></label>
+            </div>
+            <button @onclick="Save">Enregistrer</button> <button @onclick="() => _editor=false">Annuler</button>
+        </div>
+    }
+    @if (_remove!=null)
+    {
+        <div class="editor">Supprimer @_remove.Type @_remove.Designation de ce navigateur ?
+            <button @onclick="Delete">Confirmer</button> <button @onclick="() => _remove=null">Annuler</button></div>
+    }
+    <div role="status">@_msg</div>
+    <p>Comparaison au produit cité au 31/12/2026. Ø utilisé = valeur du catalogue. Un maximum et un diamètre nominal ne sont pas interchangeables. Vérifie la gamme et le conditionnement avant de créer une variante.</p>
+    <div class="bar"><strong>@results.Count résultat(s)</strong>
+        <button disabled="@(page==0)" @onclick="() => _page=page-1">Précédent</button>
+        <span>@(page+1) / @Math.Max(1,(results.Count+14)/15)</span>
+        <button disabled="@((page+1)*15>=results.Count)" @onclick="() => _page=page+1">Suivant</button>
+    </div>
+    <div class="entry labels"><b>Type et référence</b><b>Ø utilisé</b><b>Comparaison</b><b>Actions</b></div>
+    @foreach(var item in results.Skip(page*15).Take(15))
+    {
+        var fiche=Diametres.Lire(item.Type,item.Designation);
+        var statut=Status(item);
+        var used=Used(item);
+        <div class="entry">
+            <div><b>@item.Type</b><br />@item.Designation</div>
+            <strong>@Fmt(item.DiameterMm) mm</strong>
+            <div>
+                <span class="@(statut=="Identiques" ? "same" : "notice")">@statut</span>
+                @if(fiche!=null)
+                {
+                    <br/><a href="@fiche.Url" target="_blank" rel="noopener">@fiche.Marque ↗</a>
+                    <div>Ø @fiche.Nature @Fmt(fiche.Mm) mm</div>
+                }
+            </div>
+            <div class="actions">
+                <button @onclick="() => Choisir.InvokeAsync(item)">Utiliser</button>
+                @if(Personnels.Contains(item))
+                {
+                    @if (used) { <small>En cours de calcul</small> }
+                    else
+                    {
+                        <button @onclick="() => Edit(item)">Modifier</button>
+                        <button @onclick="() => { _editor=false; _remove=item; _msg=null; }">Supprimer</button>
+                    }
+                }
+                else
+                {
+                    <button @onclick="() => Variant(item,fiche)">Variante</button>
+                }
+            </div>
+        </div>
+    }
+</div>
+@code {
+    [Parameter, EditorRequired] public List<Home.CableType> Origine {get;set;}=[];
+    [Parameter, EditorRequired] public List<CablePerso> Personnels {get;set;}=[];
+    [Parameter, EditorRequired] public List<Home.SelectedCable> Utilises {get;set;}=[];
+    [Parameter, EditorRequired] public Func<List<CablePerso>,Task<bool>> Sauver {get;set;}=default!;
+    [Parameter] public EventCallback<CablePerso> Choisir {get;set;}
+    private string _q="",_type="",_filter="",_t="",_d="",_mm="";
+    private int _page;
+    private bool _editor;
+    private CablePerso? _old,_remove;
+    private string? _msg;
+    private static string Fmt(double v)=>v.ToString("0.###",CultureInfo.GetCultureInfo("fr-FR"));
+    private string Export=>"data:application/json;base64,"+Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(CablePerso.Encoder(Personnels)));
+    private bool Used(CablePerso a)=>Utilises.Any(c=>c.Type==a.Type&&c.Designation==a.Designation);
+    private void Reset()=>_page=0;
+    private string Status(CablePerso x)
+    {
+        if(Personnels.Contains(x)) return "Mes ajouts";
+        if(x.Designation=="03IT09EGSF")return "À confirmer";
+        var f=Diametres.Lire(x.Type,x.Designation);
+        return f==null?"À documenter":f.Mm==x.DiameterMm?"Identiques":"Écarts";
+    }
+    private string _gamme="";
+    private bool Match(CablePerso x)=> (_gamme==""||Diametres.Lire(x.Type,x.Designation)?.Marque==_gamme)&& (_type==""||_type==x.Type)&&(_filter==""||_filter==Status(x)) &&
+        _q.Split(' ',StringSplitOptions.RemoveEmptyEntries).All(part=>CablePerso.Key("",x.Type+" "+x.Designation).Contains(CablePerso.Key("",part)[1..]));
+    private void Edit(CablePerso? item)
+    {
+        _old=item;_editor=true;_remove=null;_msg=null;
+        _t=item?.Type??_type;_d=item?.Designation??"";_mm=item==null?"":Fmt(item.DiameterMm);
+    }
+    private void Variant(CablePerso item,Diametres? f)
+    {
+        Edit(null);_t=item.Type;_d=item.Designation+" · "+(f?.Marque??"");
+        _mm=item.Designation=="03IT09EGSF"?"":Fmt(f?.Mm??item.DiameterMm);
+        _msg="Vérifie le diamètre de cette variante avant enregistrement.";
+    }
+    private async Task Save()
+    {
+        if(!double.TryParse(_mm.Replace(',','.'),NumberStyles.AllowDecimalPoint,CultureInfo.InvariantCulture,out var d))
+        { _msg="Diamètre invalide.";return; }
+        await Add(CablePerso.Encoder([new(_t,_d,d)]),_old);
+    }
+    private async Task Add(string json,CablePerso? old)
+    {
+        try
+        {
+            var list=CablePerso.Decoder(json,Origine,Personnels.Where(x=>x!=old).ToList());
+            await Commit(list);
+        }
+        catch(InvalidDataException ex){_msg=ex.Message;}
+        catch(System.Text.Json.JsonException){_msg="Format JSON incompatible. Utilise un export de cette bibliothèque.";}
+    }
+    private async Task Delete()=>await Commit(Personnels.Where(x=>x!=_remove).ToList());
+    private async Task Commit(List<CablePerso> list)
+    {
+        if(!await Sauver(list)){_msg="Sauvegarde impossible. Vérifie le stockage local et les autres onglets.";return;}
+        _remove=_old=null;_editor=false;_msg="Bibliothèque locale enregistrée.";_filter="Mes ajouts";_q=_type="";_page=Math.Max(0,(list.Count-1)/15);
+    }
+    private async Task Import(InputFileChangeEventArgs e)
+    {
+        try
+        {
+            using var reader=new StreamReader(e.File.OpenReadStream(500000));
+            await Add(await reader.ReadToEndAsync(),null);
+        }
+        catch(IOException){_msg="Lecture impossible ou fichier supérieur à 500 ko.";}
+    }
+}
