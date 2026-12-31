@@ -1,0 +1,132 @@
+@using System.Globalization
+@{
+    var s = Solution;
+    var scale = Math.Min(500 / s.Largeur, 250 / s.Hauteur);
+    var w = s.Largeur * scale;
+    var h = s.Hauteur * scale;
+    var left = (640 - w) / 2 + (Fourreau ? 0 : 14);
+    var top = s.Ecart > 0 ? 70 : 25;
+    var gapX = left + s.DebutEcart * scale;
+    var gapW = s.Ecart * scale;
+    var gapLabel = Math.Clamp(gapX + gapW / 2, 88, 552);
+    var bottom = top + h;
+    var right = left + w;
+    var totalHeight = bottom + 76;
+    var dim = Fourreau ? $"Ø int. {s.Largeur} mm" : $"{s.Largeur} mm";
+    var groups = s.Positions.GroupBy(Key).ToArray();
+}
+<div class="drawing @(_large ? "expanded" : "")" @onkeydown="KeyDown">
+    <div class="tools">
+        <button type="button" class="@(!_family ? "selected" : "")" aria-pressed="@(!_family)" @onclick="() => SetMode(false)">Par type</button>
+        <button type="button" class="@(_family ? "selected" : "")" aria-pressed="@_family" @onclick="() => SetMode(true)">Fort / faible</button>
+        <button type="button" class="expand" @onclick="() => _large = !_large">@(_large ? "Réduire" : "Agrandir")</button>
+    </div>
+    <div class="paper">
+        <svg viewBox="@($"0 0 640 {N(totalHeight)}")" role="img" aria-label="@($"Coupe, {dim}, {s.Positions.Count} câbles")">
+            <defs>
+                <pattern id="ab-gap" patternUnits="userSpaceOnUse" width="7" height="7" patternTransform="rotate(45)">
+                    <rect width="7" height="7" fill="#e1e9ee" />
+                    <path d="M0 0V7" stroke="#8ca1af" stroke-width="2" />
+                </pattern>
+                <linearGradient id="ab-steel" x2="0" y2="1">
+                    <stop stop-color="#9badbd" /><stop offset="1" stop-color="#4f697e" />
+                </linearGradient>
+            </defs>
+            @if (Fourreau)
+            {
+                <circle cx="@N(left+w/2)" cy="@N(top+h/2)" r="@N(w/2+5)" fill="white" stroke="url(#ab-steel)" stroke-width="10" />
+            }
+            else
+            {
+                <path d="@($"M{N(left-4)} {top} V{N(bottom+4)} H{N(right+4)} V{top}")" fill="white" stroke="url(#ab-steel)" stroke-width="8" stroke-linejoin="round" />
+                <path d="@($"M{N(left-10)} {top}h10 M{N(right)} {top}h10")" stroke="#425c70" stroke-width="4" />
+                <g class="dim">
+                    <path d="@($"M{N(left-14)} {top}h-26 M{N(left-14)} {N(bottom)}h-26 M{N(left-34)} {top}V{N(bottom)} M{N(left-39)} {top-5}l10 10 M{N(left-39)} {N(bottom-5)}l10 10")" />
+                    <text transform="@($"translate({N(left-45)} {N(top+h/2)}) rotate(-90)")">@s.Hauteur mm</text>
+                </g>
+                @if (s.Ecart > 0)
+                {
+                    <rect class="gap" x="@N(gapX)" y="@top" width="@N(gapW)" height="@N(h)" fill="url(#ab-gap)" />
+                    <g class="dim">
+                        <path d="@($"M{N(gapX)} {top-3}V39 M{N(gapX+gapW)} {top-3}V39 M{N(gapX-14)} 46h{N(gapW+28)} M{N(gapX-4)} 42l8 8 M{N(gapX+gapW-4)} 42l8 8")" />
+                        <text x="@N(gapLabel)" y="27">Écart @s.Ecart mm</text>
+                    </g>
+                }
+            }
+            @foreach (var pt in s.Positions)
+            {
+                var radius = pt.Rayon * scale;
+                var muted = _focus != null && Key(pt) != _focus;
+                <g class="wire" opacity="@(muted ? "0.18" : "1")" transform="@($"translate({N(left+pt.X*scale)} {N(top+pt.Y*scale)}) scale({N(radius/20)})")">
+                    <title>@pt.Type · @pt.Reference · Ø @D(pt.Rayon*2) mm · @pt.Famille</title>
+                    <circle r="19.5" stroke="#19354b" fill="@Color(Key(pt))" />
+                    <circle r="14" fill="#233e51" />
+                    @if (Cores(pt) is int n && n > 0)
+                    {
+                        @for (int i=0; i<n; i++)
+                        {
+                            var angle = Math.PI * 2 * i / n - Math.PI / 2;
+                            var ring = n == 1 ? 0 : 7.9;
+                            var rr = n == 1 ? 10 : n == 5 ? 4.4 : 5.3;
+                            <g transform="@($"translate({N(Math.Cos(angle)*ring)} {N(Math.Sin(angle)*ring)})")">
+                                <circle r="@N(rr)" fill="#f3f5ec" />
+                                <circle r="@N(rr*.61)" fill="#98aebb" />
+                            </g>
+                        }
+                    }
+                    else
+                    {
+                        <circle r="9" stroke="#fff" stroke-width="1.5" fill="none" />
+                    }
+                </g>
+            }
+            <g class="dim">
+                <path d="@($"M{N(left)} {N(bottom+12)}v27 M{N(right)} {N(bottom+12)}v27 M{N(left)} {N(bottom+32)}H{N(right)} M{N(left-5)} {N(bottom+27)}l10 10 M{N(right-5)} {N(bottom+27)}l10 10")" />
+                <text x="@N(left+w/2)" y="@N(bottom+59)">@dim</text>
+            </g>
+        </svg>
+    </div>
+    <div class="legend">
+        @foreach (var entry in groups)
+        {
+            <button type="button" class="@(_focus == entry.Key ? "chosen" : "")" aria-pressed="@(_focus == entry.Key)" @onclick="() => Toggle(entry.Key)">
+                <span style="@($"background:{Color(entry.Key)}")"></span>@entry.Key <b>@entry.Count()</b>
+            </button>
+        }
+    </div>
+    <div class="note">@s.Positions.Count câble(s) · Cotes en mm · Intérieur des câbles schématique.</div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public MoteurCheminement.Solution Solution { get; set; } = default!;
+    [Parameter] public bool Fourreau { get; set; }
+    private bool _family, _large;
+    private string? _focus;
+    private static string N(double x) => x.ToString("0.######", CultureInfo.InvariantCulture);
+    private static string D(double x) => x.ToString("0.##", CultureInfo.GetCultureInfo("fr-FR"));
+    private string Key(MoteurCheminement.Point pt) => _family ? pt.Famille : pt.Type.Trim();
+    private void SetMode(bool family) { _family=family; _focus=null; }
+    private void Toggle(string key) => _focus = _focus == key ? null : key;
+    private void KeyDown(KeyboardEventArgs e) { if (e.Key == "Escape") _large=false; }
+    protected override void OnParametersSet()
+    {
+        if (_focus != null && !Solution.Positions.Any(p => Key(p) == _focus)) _focus=null;
+    }
+    private static int Cores(MoteurCheminement.Point point)
+    {
+        var match = System.Text.RegularExpressions.Regex.Match(point.Reference, @"^([1-5])\s*[xX×Gg]\s*\d+(?:[.,]\d+)?\s*mm²\s*$");
+        return match.Success ? match.Groups[1].Value[0]-'0' : 0;
+    }
+    private static string Color(string key) => key switch
+    {
+        "Courant fort" => "#e75530",
+        "Courant faible" => "#1e93d3",
+        "U-1000 R2V" => "#ef702f",
+        "H07 RN-F" => "#227fc7",
+        "U-1000 AR2V" => "#889eaf",
+        "U-1000 RVFV RH" => "#c53253",
+        "Ethernet (RJ45)" => "#9352d0",
+        "Instrumentation" => "#00a38b",
+        _ => "#ecb021"
+    };
+}

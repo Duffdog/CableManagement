@@ -1,353 +1,184 @@
 ﻿@page "/"
 @inject HttpClient Http
-
+<PageTitle>Dimensionnement · Abarnou</PageTitle>
 <h3>Dimensionnement du cheminement</h3>
-
 @if (_cableTypes == null)
 {
-    <p>Chargement des données...</p>
+    <p>Chargement du catalogue…</p>
 }
 else
 {
-    <div class="mb-3">
-        <label>Type de conduit</label>
-        <select class="form-select" @bind="_conduitType">
-            <option value="chemin">Chemin de câble</option>
-            <option value="fourreau">Fourreau</option>
-        </select>
-    </div>
-
-    <div class="mb-3">
-        <label>Type de ségrégation</label>
-        <select class="form-select" @bind="_segregationType">
-            <option value="Aucune">Aucune</option>
-            <option value="ClasseD">Classe D (10 mm)</option>
-            <option value="ClasseC">Classe C (50 mm)</option>
-            <option value="AvecSeparateur">Avec séparateur métallique</option>
-        </select>
-    </div>
-
-    <!-- Calcul automatique des couches -->
-    <div class="row mb-3">
-        <div class="col-md-3">
-            <div class="form-check">
-                <input type="checkbox" class="form-check-input" id="autoCouches" @bind="_autoCouches" />
-                <label class="form-check-label" for="autoCouches">
-                    Calcul automatique des couches
+<div class="studio">
+    <div class="inputs">
+        <section>
+            <h4>Paramètres du cheminement</h4>
+            <div class="settings">
+                <label>Conduit
+                    <select class="form-select" @bind="_conduitType" @bind:after="Actualiser">
+                        <option value="chemin">Chemin de câbles</option>
+                        <option value="fourreau">Fourreau</option>
+                    </select>
                 </label>
-            </div>
-        </div>
-        <div class="col-md-3">
-            <label>Nombre de couches</label>
-            <input type="number" class="form-control" min="1" max="9" @bind="_nombreCouchesManuel" disabled="@_autoCouches" />
-        </div>
-    </div>
-
-    <button class="btn btn-success mb-3" @onclick="AjouterCable">Ajouter un câble</button>
-    <EditForm Model="@this">
-        <div class="card">
-            <div class="card-body">
-                <div class="row mb-3">
-                    <div class="col-md-3">
-                        <label>Réserve souhaitée (%)</label>
-                        <input type="number" class="form-control" min="0" max="100" @bind="_reservePercent" />
-                    </div>
-                </div>
-                @foreach (var (cable, idx) in _cables.Select((c, i) => (c, i)))
+                <label>Réserve
+                    <select class="form-select" @bind="_modeReserve" @bind:after="Actualiser">
+                        <option value="majoration">Majoration</option>
+                        <option value="libre">Capacité utile libre</option>
+                    </select>
+                </label>
+                <label>@(_libre ? "Libre visé (%)" : "Majoration (%)")
+                    <input class="form-control" type="number" step="any" min="0" max="@(_libre ? 99 : 100)" @bind="_reservePercent" @bind:after="Actualiser" />
+                </label>
+                @if (!Fourreau)
                 {
-                    <div class="row mb-2 align-items-end" key="@idx">
-                        <div class="col-md-3">
-                            <label>Type</label>
-                            <select class="form-select" @onchange="e => OnTypeChanged(e, idx)">
-                                <option disabled selected value>-- Type --</option>
-                                @foreach (var type in _cableTypes)
-                                {
-                                    <option value="@type.Type" selected="@(cable.Type == type.Type)">
-                                        @type.Type
-                                    </option>
-                                }
-                            </select>
-                        </div>
-                        <div class="col-md-2">
-                            <label>Catégorie</label>
-                            <select class="form-select" @bind="cable.Category">
-                                <option value="Courant fort">Courant fort</option>
-                                <option value="Courant faible">Courant faible</option>
-                            </select>
-                        </div>
-                        <div class="col-md-3">
-                            <label>Référence</label>
-                            <select class="form-select" @onchange="e => OnReferenceChanged(e, idx)" disabled="@string.IsNullOrEmpty(cable.Type)">
-                                <option disabled selected value>-- Référence --</option>
-                                @foreach (var reference in _cableTypes.FirstOrDefault(t => t.Type == cable.Type)?.References ?? new List<CableReference>())
-                                {
-                                    <option value="@reference.Designation" selected="@(cable.Designation == reference.Designation)">
-                                        @reference.Designation
-                                    </option>
-                                }
-                            </select>
-                        </div>
-                        <div class="col-md-2">
-                            <label>Diamètre (mm)</label>
-                            <input class="form-control" value="@cable.DiameterMm" readonly />
-                        </div>
-                        <div class="col-md-1">
-                            <label>Quantité</label>
-                            <input type="number" class="form-control" min="1" @bind="cable.Quantity" />
-                        </div>
-                        <div class="col-md-1">
-                            <button class="btn btn-danger" @onclick="() => SupprimerCable(idx)" disabled="@(_cables.Count == 1)">
-                                <span aria-hidden="true">&times;</span>
-                            </button>
-                        </div>
-                    </div>
+                    <label>Écart fort / faible
+                        <select class="form-select" @bind="_ecart" @bind:after="Actualiser">
+                            <option value="0">Aucun</option>
+                            <option value="5">Séparateur 5 mm</option>
+                            <option value="10">10 mm</option>
+                            <option value="50">50 mm</option>
+                        </select>
+                    </label>
+                    <label>@(_autoCouches ? "Couches utilisées" : "Couches maximum")
+                        <input type="number" class="form-control" min="1" max="9" @bind="_nombreCouchesManuel" @bind:after="Actualiser" disabled="@_autoCouches" />
+                    </label>
                 }
             </div>
-        </div>
-    </EditForm>
-
-    <button class="btn btn-primary mt-3" @onclick="CalculerEncombrement">Calculer encombrement</button>
-
-    @if (_occupancy > 0)
-    {
-        <div class="mt-4">
-            @if (_segregationType == "Aucune" && _cables.Any(c => c.Category == "Courant faible") && _cables.Any(c => c.Category == "Courant fort"))
+            @if (!Fourreau)
             {
-                <div class="alert alert-warning mt-3">
-                    ⚠️ NF C 15-100 : Séparation minimale requise de 50 mm entre courants forts et faibles !
+            <label class="automatic"><input class="form-check-input" type="checkbox" @bind="_autoCouches" @bind:after="Actualiser" /> Calcul automatique des couches</label>
+                <small>Une ligne par référence et potentiel. Seuls les câbles de la même ligne peuvent être superposés.</small>
+            }
+        </section>
+        <section>
+            <h4>Liste des câbles <span>@_cables.Count réf.</span></h4>
+            @foreach (var (cable, idx) in _cables.Select((c, i) => (c, i)))
+            {
+                <div class="line" @key="cable">
+                    <label>Type
+                        <select class="form-select" value="@cable.Type" @onchange="e => { OnTypeChanged(e, idx); Actualiser(); }">
+                            <option disabled value="">Choisir un type</option>
+                            @foreach (var t in _cableTypes)
+                            {
+                                <option value="@t.Type">@t.Type</option>
+                            }
+                        </select>
+                    </label>
+                    <label>Référence
+                        <select class="form-select" @key="cable.Type" value="@(cable.Designation ?? string.Empty)" @onchange="e => { OnReferenceChanged(e, idx); Actualiser(); }" disabled="@string.IsNullOrEmpty(cable.Type)">
+                            <option disabled value="">Sélectionner</option>
+                            @foreach (var r in _cableTypes.FirstOrDefault(t => t.Type == cable.Type)?.References ?? new List<CableReference>())
+                            {
+                                <option value="@r.Designation">@r.Designation</option>
+                            }
+                        </select>
+                    </label>
+                    <label>Catégorie
+                        <select class="form-select" @bind="cable.Category" @bind:after="Actualiser">
+                            <option>Courant fort</option>
+                            <option>Courant faible</option>
+                        </select>
+                    </label>
+                    <div class="values">
+                        <label>Ø mm<input class="form-control" value="@cable.DiameterMm" readonly /></label>
+                        <label>Qté<input class="form-control" type="number" min="1" max="999" @bind="cable.Quantity" @bind:after="Actualiser" /></label>
+                        <button class="remove" aria-label="Supprimer la ligne @(idx+1)" disabled="@(_cables.Count == 1)" @onclick="() => { SupprimerCable(idx); Actualiser(); }">×</button>
+                    </div>
                 </div>
             }
-            <h5>Résultats</h5>
-            <p>Encombrement total : <b>@_occupancy.ToString("0.00") cm²</b></p>
-            <p>Encombrement avec réserve : <b>@_adjustedOccupancy.ToString("0.00") cm²</b></p>
-
-            @if (_selectedTray != null && _conduitType == "chemin")
+            <button class="btn btn-success" @onclick="() => { AjouterCable(); Actualiser(); }">＋ Ajouter un câble</button>
+        </section>
+    </div>
+    <div class="output" aria-live="polite">
+        <section>
+            <h4>Vue en coupe <span>Indicative</span></h4>
+            @if (_solution is not { } sol)
             {
-                <div class="alert alert-success mt-3">
-                    <h5>Chemin de câble recommandé :</h5>
-                    <p>
-                        Niedax H @_selectedTray.Height mm x L @_selectedTray.Width mm
-                        (Section utile : @_selectedTray.SectionUtilisable.ToString("0.0") cm²)
-                    </p>
-                    <p>
-                        Taux de remplissage (avec réserve) :
-                        @((_adjustedOccupancy * 100 / _selectedTray.SectionUtilisable).ToString("0.0"))%
-                    </p>
-                </div>
-            }
-            else if (_selectedFourreau != null && _conduitType == "fourreau")
-            {
-                <div class="alert alert-success mt-3">
-                    <h5>Fourreau recommandé : ø @_selectedFourreau.DiametreEXT mm</h5>
-                    <p>
-                        Diamètre intérieur : ø @_selectedFourreau.DiametreMm mm
-                        (Section utile : @_selectedFourreau.SectionUtilisable.ToString("0.0") cm²)
-                    </p>
-                    <p>
-                        Taux de remplissage (avec réserve) :
-                        @((_adjustedOccupancy * 100 / _selectedFourreau.SectionUtilisable).ToString("0.0"))% D'utilisation des 1/3 de la capacité maximal du fourreau selon la norme NF C 15-100
-                    </p>
+                <div class="canvas empty">
+                    <svg width="100" height="58" viewBox="0 0 100 58" aria-hidden="true">
+                        <path d="M5 8v44h90V8" stroke="#698498" stroke-width="4" fill="none"/>
+                        <g stroke="#698498" stroke-width="2" fill="#e2ecf2"><circle cx="26" cy="33" r="16"/><circle cx="57" cy="37" r="12"/><circle cx="80" cy="40" r="9"/></g>
+                    </svg>
+                    <strong>@_message</strong>
+                    <small>La coupe et les résultats se mettent à jour à chaque validation de champ.</small>
                 </div>
             }
             else
             {
-                <div class="alert alert-danger mt-3">
-                    Aucun conduit standard ne convient. Prévoir un conduit sur mesure.
-                </div>
+                <CoupeCheminement Solution="sol" Fourreau="Fourreau" />
             }
-            <h6>Disposition (vue en coupe)</h6>
-            <div style="max-width: 90vw; overflow-x: auto;">
-                @if (_conduitType == "chemin" && _selectedTray != null)
+        </section>
+        @if (_solution is { } resultat)
+        {
+            <section class="summary">
+                @if (Fourreau)
                 {
-                    <svg viewBox="0 0 @(_svgWidth.ToString("0")) @(_svgHeight.ToString("0"))"
-                         style="width:@(_svgWidth.ToString("0"))px; height:@(_svgHeight.ToString("0"))px; border:2px solid #000000; background:#d3e3f2">
-                        @{
-                            var groups = _cables
-                                .Where(c => c.Quantity > 0 && c.DiameterMm > 0)
-                                .SelectMany(c => Enumerable.Repeat(c, c.Quantity))
-                                .OrderByDescending(c => c.DiameterMm)
-                                .GroupBy(c => c.Category)
-                                .ToList();
-
-                            double separation = _segregationType switch {
-                                "ClasseD" => 10,
-                                "ClasseC" => 50,
-                                "AvecSeparateur" => 5,
-                                _ => 0
-                            };
-
-                            double yMargin = _selectedTray.Height;
-                            double xMargin = 1;
-                            double spacingX = 1;
-                            double spacingY = 1;
-                            double posY = yMargin;
-                            int couche = 0;
-
-                            var lignes = new List<List<SelectedCable>>();
-                            var ligne = new List<SelectedCable>();
-                            double largeurLigne = 0;
-
-                            foreach (var group in groups)
-                            {
-                                foreach (var cable in group)
-                                {
-                                    if (largeurLigne + cable.DiameterMm > _svgWidth - 2 * xMargin && ligne.Count > 0)
-                                    {
-                                        lignes.Add(ligne);
-                                        ligne = new List<SelectedCable>();
-                                        largeurLigne = 0;
-                                        couche++;
-                                        if (couche >= _nombreCouchesUtilise)
-                                            break;
-                                    }
-                                    ligne.Add(cable);
-                                    largeurLigne += cable.DiameterMm + spacingX;
-                                }
-                                if (separation > 0 && group != groups.Last())
-                                {
-                                    ligne.Add(new SelectedCable { DiameterMm = separation, Type = "Séparateur" });
-                                    largeurLigne += separation;
-                                }
-                            }
-                            if (ligne.Count > 0 && couche < _nombreCouchesUtilise)
-                                lignes.Add(ligne);
-
-                            foreach (var l in lignes)
-                            {
-                                double posX = 0;
-                                foreach (var cable in l)
-                                {
-                                    if (cable.Type == "Séparateur")
-                                    {
-                                        <rect x="@((int)Math.Round(posX))" y="0" 
-                                              width="@cable.DiameterMm" height="@_svgHeight"
-                                              fill="#cccccc" stroke="#000"/>
-                                        posX += cable.DiameterMm;
-                                    }
-                                    else
-                                    {
-                                        posX += cable.DiameterMm / 2;
-                                        <circle cx="@((int)Math.Round(posX))"
-                                                cy="@((int)Math.Round(posY - cable.DiameterMm / 2))"
-                                                r="@((int)Math.Round(cable.DiameterMm / 2))"
-                                                fill="@GetCableColor(cable.Type)"
-                                                stroke="#000" stroke-width="0.5" />
-                                        posX += cable.DiameterMm / 2 + spacingX;
-                                    }
-                                }
-                                posY -= _maxCableDiameter + spacingY;
-                            }
-                        }
-                    </svg>
-                    <div class="mt-2">
-                        <small>
-                            Largeur Niedax : <b>@_svgWidth mm</b> &nbsp;|&nbsp;
-                            Hauteur Niedax : <b>@_svgHeight mm</b>
-                        </small>
-                    </div>   
+                    <small>Fourreau · vérifier le diamètre intérieur fabricant</small>
+                    <strong>Ø intérieur @resultat.Largeur mm</strong>
                 }
-                 else if (_conduitType == "fourreau" && _selectedFourreau != null)
+                else
                 {
-                    <svg viewBox="0 0 @(_svgWidth.ToString("0")) @(_svgHeight.ToString("0"))"
-                         style="width:@(_svgWidth.ToString("0"))px; height:@(_svgHeight.ToString("0"))px; border:2px solid #000000; background:#7c6d66">
-                        <circle cx="@((int)Math.Round(_svgWidth/2))" 
-                                cy="@((int)Math.Round(_svgHeight/2))" 
-                                r="@((int)Math.Round(_svgWidth/2-2))" 
-                                fill="#fff" stroke="#000" 
-                                stroke-width="2"/>
-                        @{
-                            var cablesToDraw = _cables
-                                .Where(c => c.Quantity > 0 && c.DiameterMm > 0)
-                                .SelectMany(c => Enumerable.Repeat(c, c.Quantity))
-                                .OrderByDescending(c => c.DiameterMm)
-                                .ToList();
-
-                            double centerX = _svgWidth / 2;
-                            double centerY = _svgHeight / 2;
-                            double fourreauRadius = _svgWidth / 2 - 4;
-
-// Packing concentrique:
-                            var positions = new List<(double x, double y, double r)>();
-                            if (cablesToDraw.Count > 0)
-                            {
-                                // Premier câble au centre
-                                var first = cablesToDraw[0];
-                                positions.Add((centerX, centerY, first.DiameterMm / 2));
-                                int placed = 1;
-                                double layerRadius = first.DiameterMm / 2 + 2;
-                                while (placed < cablesToDraw.Count)
-                                {
-                                    // Nombre max de câbles sur la couronne
-                                    double rCable = cablesToDraw[placed].DiameterMm / 2;
-                                    double circleRadius = layerRadius + rCable;
-                                    int nOnLayer = (int)Math.Floor(2 * Math.PI * circleRadius / (cablesToDraw[placed].DiameterMm + 2));
-                                    nOnLayer = Math.Min(nOnLayer, cablesToDraw.Count - placed);
-                                    for (int i = 0; i < nOnLayer; i++)
-                                    {
-                                        double angle = 2 * Math.PI * i / nOnLayer;
-                                        double x = centerX + circleRadius * Math.Cos(angle);
-                                        double y = centerY + circleRadius * Math.Sin(angle);
-                                        // Vérifie qu'on reste dans le fourreau
-                                        if (Math.Sqrt(Math.Pow(x - centerX, 2) + Math.Pow(y - centerY, 2)) + rCable <= fourreauRadius)
-                                            positions.Add((x, y, rCable));
-                                    }
-                                    placed += nOnLayer;
-                                    layerRadius += cablesToDraw[placed - 1].DiameterMm + 2;
-                                }
-                            }
-
-// Dessin
-                            for (int i = 0; i < positions.Count && i < cablesToDraw.Count; i++)
-                            {
-                                var cable = cablesToDraw[i];
-                                var (x, y, r) = positions[i];
-                                <circle cx="@((int)Math.Round(x))"
-                                        cy="@((int)Math.Round(y))"
-                                        r="@((int)Math.Round(r))"
-                                        fill="@GetCableColor(cable.Type)"
-                                        stroke="#000" stroke-width="0.5" />
-                            }
-
-                        }
-                    </svg>
+                    <small>Chemin de câbles · @resultat.Couches @(resultat.Couches == 1 ? "couche" : "couches")</small>
+                    <strong>L @resultat.Largeur × H @resultat.Hauteur mm</strong>
                 }
-            </div>
-            
-            <div class="mt-3">
-                <h6>Légende</h6>
-                <div style="display: flex; flex-wrap: wrap; gap: 16px;">
-                    @foreach (var type in _cables.Where(c => !string.IsNullOrEmpty(c.Type)).Select(c => c.Type).Distinct())
-                    {
-                        <div style="display: flex; align-items: center; gap: 6px;">
-                            <svg width="18" height="18">
-                                <circle cx="9" cy="9" r="8" fill="@GetCableColor(type)" stroke="#000" stroke-width="0.5"/>
-                            </svg>
-                            <span>@type</span>
-                        </div>
-                    }
-                    @if (_segregationType != "Aucune")
-                    {
-                        <div style="display: flex; align-items: center; gap: 6px;">
-                            <svg width="18" height="18">
-                                <rect x="2" y="2" width="14" height="14" fill="#cccccc" stroke="#000" stroke-width="0.5"/>
-                            </svg>
-                            <span>Séparateur</span>
-                        </div>
-                    }
-                </div>
-            </div>
-        </div>
-    }
+                <progress max="100" value="@N(100 - resultat.Libre)"></progress>
+                <div>Capacité utile libre <b>@F(resultat.Libre) %</b></div>
+                <div>Section des câbles <b>@F(resultat.Aire/100) cm²</b></div>
+                <div>Besoin avec réserve <b>@F(resultat.Besoin/100) cm²</b></div>
+                <div>Section utile du modèle <b>@F(resultat.Utile/100) cm²</b></div>
+            </section>
+            @if (Mixte && _ecart == 0)
+            {
+                <p class="alert alert-warning">Courants forts et faibles sans écart. Vérifier la séparation avant utilisation.</p>
+            }
+        }
+        <details>
+            <summary>Hypothèses et limites du calcul</summary>
+            <p>Somme des sections circulaires extérieures. La majoration multiplie cette somme par 1 + p/100. Le mode libre la divise par 1 − p/100.</p>
+            <p>Hypothèses du projet : 60 % de la section du chemin après retrait de l’écart entre familles, ou 33,3 % de la section intérieure du fourreau. Dimensions nominales à confirmer. La capacité libre est un rapport de surfaces, sans garantie de passage pour un câble supplémentaire.</p>
+            <p>Sur chemin, recherche par largeur croissante puis par nombre de couches, jusqu’à neuf. Les lignes restent distinctes. En fourreau, placement par rangées. Ces dispositions ne sont pas nécessairement optimales.</p>
+        </details>
+        <small>Pré-dimensionnement géométrique. Vérifier séparément la thermique, les charges, le tirage et les exigences de séparation.</small>
+    </div>
+</div>
 }
-
 @code {
+    private bool Fourreau => _conduitType == "fourreau";
+    private bool Mixte => _cables.Select(c => c.Category).Distinct().Count() > 1;
+    private int _ecart;
+    private string _modeReserve = "majoration";
+    private bool _libre => _modeReserve == "libre";
+    private MoteurCheminement.Solution? _solution;
+    private string _message = "Choisis un type et une référence de câble.";
+    private static string N(double n) => n.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    private static string F(double n) => n.ToString("0.00", System.Globalization.CultureInfo.GetCultureInfo("fr-FR"));
+    private void Actualiser()
+    {
+        _solution = null;
+        if (_autoCouches) _nombreCouchesManuel = 1;
+        if (_cables.Any(c => c.DiameterMm <= 0))
+            _message = "Complète chaque référence de câble.";
+        else if (_reservePercent < 0 || _reservePercent > (_libre ? 99 : 100) ||
+                 (!Fourreau && !_autoCouches && _nombreCouchesManuel is < 1 or > 9) ||
+                 _cables.Any(c => c.Quantity is < 1 or > 999))
+            _message = "Vérifie la réserve, les couches (1 à 9) et les quantités (1 à 999).";
+        else if (Fourreau && Mixte)
+            _message = "Ce modèle traite les courants forts et faibles dans des fourreaux distincts.";
+        else
+        {
+            var lignes = _cables.Select(c => new MoteurCheminement.Ligne(c.Type, c.Designation,
+                c.Category, c.DiameterMm, c.Quantity)).ToArray();
+            _solution = MoteurCheminement.Calculer(lignes, Fourreau, _reservePercent, _libre,
+                Fourreau ? 0 : _ecart, Fourreau || _autoCouches ? 9 : _nombreCouchesManuel);
+            if (_solution == null)
+                _message = "Aucun placement complet trouvé avec ces réglages dans le catalogue.";
+            else if (!Fourreau && _autoCouches)
+                _nombreCouchesManuel = _solution.Couches;
+        }
+    }
     private string _conduitType = "chemin";
-    private string _segregationType = "Aucune";
     private bool _autoCouches = true; // Coché par défaut
 
     private int _nombreCouchesManuel = 1; // Pour la saisie manuelle
-    private int _nombreCouchesUtilise = 1; // Nombre de couches réellement utilisé pour le calcul
-
     public class CableReference
     {
         public string Designation { get; set; } = string.Empty;
@@ -366,71 +197,9 @@ else
         public double DiameterMm { get; set; }
         public int Quantity { get; set; } = 1;
     }
-    public class NiedaxTray
-    {
-        public int Width { get; set; }
-        public int Height { get; set; }
-        public double SectionUtilisable => (Width * Height * 0.6) / 100.0;
-    }
-
-    public static class Constants
-    {
-        public static double TxRemplissageMax = 0.333;
-    }
-    public class Fourreau
-    
-    {
-        public double DiametreMm { get; set; }
-        public double SectionUtilisable => Math.PI * Math.Pow(DiametreMm / 2, 2) * Constants.TxRemplissageMax / 100;
-        public double DiametreEXT => Math.Ceiling( DiametreMm * 1.33);
-    }
-    private readonly List<Fourreau> _fourreaux = new()
-    {
-        //new() { DiametreMm = 20 },
-        //new() { DiametreMm = 25 },
-        //new() { DiametreMm = 32 },
-        new() { DiametreMm = 30 },
-        new() { DiametreMm = 37 },
-        new() { DiametreMm = 47 },
-        new() { DiametreMm = 56 },
-        new() { DiametreMm = 67 },
-        new() { DiametreMm = 82 },
-        new() { DiametreMm = 120 }
-    };
-    private Fourreau? _selectedFourreau;
     private List<CableType>? _cableTypes;
     private List<SelectedCable> _cables = new() { new SelectedCable() };
-    private double _occupancy;
-    private double _adjustedOccupancy;
-    private double _svgWidth = 100;
-    private double _svgHeight = 54;
-    private double _maxCableDiameter = 10;
-    private double _reservePercent = 20;
-    private NiedaxTray? _selectedTray;
-
-    private readonly Dictionary<string, string> _typeColors = new()
-    {
-        { "Instrumentation", "#0dadfd" },
-        { "U-1000 R2V", "#de892f" },
-        { "H07 RN-F", "#de892f" },
-        { "U-1000 AR2V", "#858383" },
-        { "U-1000 RVFV RH", "#de892f" },
-        { "Ethernet (RJ45)", "#198754" },
-        { "U-1000 AR2V\nmonoconducteurs torsadés\n", "#ffc107" },
-    };
-    private string GetCableColor(string type) => _typeColors.TryGetValue(type, out var color) ? color : "#6c757d";
-
-    private readonly List<NiedaxTray> _niedaxTrays = new()
-    {
-        new() { Width = 50, Height = 54 },
-        new() { Width = 100, Height = 54 },
-        new() { Width = 150, Height = 54 },
-        new() { Width = 200, Height = 54 },
-        new() { Width = 300, Height = 54 },
-        new() { Width = 400, Height = 54 },
-        new() { Width = 500, Height = 54 },
-        new() { Width = 600, Height = 54 }
-    };
+    private double _reservePercent = 30;
 
     protected override async Task OnInitializedAsync()
     {
@@ -465,81 +234,4 @@ else
         _cables[idx].DiameterMm = reference?.DiameterMm ?? 0;
     }
 
-    private void CalculerEncombrement()
-    {
-        // Calcul du nombre de couches utilisé
-        if (_autoCouches)
-        {
-            double largeurDisponible = _selectedTray?.Width - 2 ?? 100;
-            double largeurOccupee = _cables
-                .Where(c => c.Quantity > 0 && c.DiameterMm > 0)
-                .Sum(c => c.DiameterMm * c.Quantity);
-
-            _nombreCouchesUtilise = Math.Clamp((int)Math.Ceiling(largeurOccupee / largeurDisponible), 1, 9);
-            _nombreCouchesManuel = _nombreCouchesUtilise; // Synchronise l'affichage
-        }
-        else
-        {
-            _nombreCouchesUtilise = _nombreCouchesManuel;
-        }
-
-        double facteurCouche = _nombreCouchesUtilise switch
-        {
-            1 => 1.00,
-            2 => 0.80,
-            3 => 0.73,
-            _ => 0.70
-        };
-
-        var groups = _cables
-            .Where(c => c.Quantity > 0 && c.DiameterMm > 0)
-            .GroupBy(c => c.Category)
-            .ToList();
-
-        double separation = _segregationType switch
-        {
-            "ClasseD" => 10,
-            "ClasseC" => 50,
-            "AvecSeparateur" => 5,
-            _ => 0
-        };
-
-        _occupancy = groups.Sum(g =>
-            g.Sum(c => Math.Pow(c.DiameterMm, 2) * c.Quantity)
-        ) * facteurCouche / 100;
-
-        _adjustedOccupancy = _occupancy * (1 + _reservePercent / 100.0)
-            + ((groups.Count - 1) * separation * _maxCableDiameter / 100.0);
-
-        if (_conduitType == "chemin")
-        {
-            _selectedTray = _niedaxTrays
-                .Where(t => t.SectionUtilisable >= _adjustedOccupancy)
-                .OrderBy(t => t.SectionUtilisable)
-                .FirstOrDefault();
-            _selectedFourreau = null;
-
-            if (_selectedTray != null)
-            {
-                _svgWidth = _selectedTray.Width;
-                _svgHeight = _selectedTray.Height;
-            }
-        }
-        else if (_conduitType == "fourreau")
-        {
-            _selectedFourreau = _fourreaux
-                .OrderBy(f => f.SectionUtilisable)
-                .FirstOrDefault(f => f.SectionUtilisable >= _adjustedOccupancy);
-            _selectedTray = null;
-
-            if (_selectedFourreau != null)
-            {
-                _svgWidth = _selectedFourreau.DiametreMm;
-                _svgHeight = _selectedFourreau.DiametreMm;
-            }
-        }
-
-        _maxCableDiameter = _cables.Where(c => c.Quantity > 0 && c.DiameterMm > 0)
-            .Select(c => c.DiameterMm).DefaultIfEmpty(10).Max();
-    }
 }
