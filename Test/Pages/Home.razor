@@ -94,12 +94,29 @@ else
                     </div>
                     @if (cable.DiameterMm > 0)
                     {
-                        var fiche = Diametres.Lire(cable.Type,cable.Designation);
+                        var fiche = Diametres.Lire(cable.Type,cable.Designation ?? "");
                         <small style="grid-column:1/-1">
                             @if (fiche != null)
                             {
                                 <a href="@fiche.Url" target="_blank" rel="noopener">@fiche.Marque</a>
-                                <span> · Ø @fiche.Nature @F(fiche.Mm) mm · @(cable.Designation=="03IT09EGSF" ? "Valeur douteuse à confirmer" : fiche.Mm==cable.DiameterMm ? "Même valeur" : "Écart à vérifier avant utilisation")</span>
+                                @if(cable.Designation=="03IT09EGSF")
+                                {
+                                    <span> · Ø à confirmer, sélection fabricant désactivée.</span>
+                                }
+                                else
+                                {
+                                    var nature = fiche.Nature=="fiche" ? "nature non précisée" : fiche.Nature;
+                                    <label style="display:block">Diamètre retenu pour le calcul
+                                        <select class="form-select" aria-label="Source du diamètre" @bind="cable.Source" @bind:after="Actualiser">
+                                            <option value="">Catalogue initial · @F(cable.Initial) mm</option>
+                                            <option value="fabricant">@fiche.Marque · @F(fiche.Mm) mm (@nature)</option>
+                                        </select>
+                                    </label>
+                                    @if(cable.Source!="" && fiche.Nature!="maxi")
+                                    {
+                                        <strong>Valeur non garantie comme maximum. Vérifie le produit retenu.</strong>
+                                    }
+                                }
                             }
                             else { <span>Vérifier le diamètre sur la fiche du câble retenu.</span> }
                         </small>
@@ -304,7 +321,14 @@ else
         public string Type { get; set; } = string.Empty;
         public string Category { get; set; } = "Courant fort";
         public string Designation { get; set; } = string.Empty;
-        public double DiameterMm { get; set; }
+        public string Source { get; set; } = "";
+        public double Initial { get; private set; }
+        public double DiameterMm
+        {
+            get => Source=="fabricant" && Designation!="03IT09EGSF"
+                ? Diametres.Lire(Type,Designation ?? "")?.Mm ?? Initial : Initial;
+            set { Initial=value; Source=""; }
+        }
         public int Quantity { get; set; } = 1;
     }
     private List<CableType>? _cableTypes;

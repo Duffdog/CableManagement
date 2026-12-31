@@ -15,6 +15,15 @@
         <label class="upload">Importer JSON<InputFile OnChange="Import" accept=".json" /></label>
     </div>
     <p>Les ajouts sont enregistrés dans ce navigateur uniquement. L’import ajoute des références sans écraser les tiennes. Exporte tes ajouts avant de changer de poste.</p>
+    <label>Fabricant et gamme
+        <select class="form-select" aria-label="Fabricant et gamme" @bind="_gamme" @bind:after="Reset">
+            <option value="">Toutes les gammes</option>
+            @foreach(var g in all.Select(x=>Diametres.Lire(x.Type,x.Designation)?.Marque).OfType<string>().Distinct().OrderBy(x=>x))
+            {
+                <option value="@g">@g</option>
+            }
+        </select>
+    </label>
     <div class="filters">
         <input aria-label="Recherche" placeholder="Rechercher un type, une référence…" @bind="_q" @bind:event="oninput" @bind:after="Reset" />
         <select aria-label="Famille" @bind="_type" @bind:after="Reset">
@@ -108,7 +117,8 @@
         var f=Diametres.Lire(x.Type,x.Designation);
         return f==null?"À documenter":f.Mm==x.DiameterMm?"Identiques":"Écarts";
     }
-    private bool Match(CablePerso x)=> (_type==""||_type==x.Type)&&(_filter==""||_filter==Status(x)) &&
+    private string _gamme="";
+    private bool Match(CablePerso x)=> (_gamme==""||Diametres.Lire(x.Type,x.Designation)?.Marque==_gamme)&& (_type==""||_type==x.Type)&&(_filter==""||_filter==Status(x)) &&
         _q.Split(' ',StringSplitOptions.RemoveEmptyEntries).All(part=>CablePerso.Key("",x.Type+" "+x.Designation).Contains(CablePerso.Key("",part)[1..]));
     private void Edit(CablePerso? item)
     {
