@@ -1,0 +1,28 @@
+.compare{margin-top:24px;color:var(--ab-navy);border-top:3px solid var(--ab-orange);padding-top:18px}
+.top,.heading,.pair,.metrics{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+small{font-size:.72rem;letter-spacing:1px;color:var(--ab-blue);font-weight:700}
+h4{font-size:clamp(1.15rem,3vw,1.55rem);font-weight:700;margin:4px 0}
+button{color:var(--ab-blue);font-weight:600;background:white;border:1px solid #c5d5df;border-radius:8px;padding:8px 14px;font-size:.86rem}
+button:hover:not(:disabled),.current button{background:var(--ab-blue);color:white}
+.metrics{background:var(--ab-navy);color:#e0eaf0;border-radius:10px;margin:18px 0;padding:16px 20px;font-size:.9rem}
+.metrics b{margin-left:6px;color:white}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,302px),1fr));gap:15px}
+article{border:1px solid #d5e0e8;border-radius:12px;padding:16px;display:flex;flex-direction:column;min-width:0}
+.current{border-color:var(--ab-blue);box-shadow:inset 0 0 0 1px var(--ab-blue)}
+.heading{font-size:1.04rem;min-height:28px}
+.badge-min,.reason{color:#096450;background:#dcf6ec;border-radius:14px;padding:5px 9px;font-size:.74rem;font-weight:600}
+.reason{color:#953c14;background:#ffeadc}
+.diagram{height:122px;background:radial-gradient(#d5dfe6 1px,transparent 1px) 0 0/14px 14px,#f6f9fb;display:grid;place-items:center;margin:14px 0 8px;border-radius:8px}
+svg{width:93%;height:104px}
+.pair{font-size:.83rem;margin:4px 0;color:#455f72}
+.pair b{color:var(--ab-navy)}
+.track{background:#e2e8ec;height:7px;overflow:hidden;border-radius:8px;margin:4px 0 8px}
+.track div{height:100%;background:#119481}
+article:has(button:disabled) .track div{background:#d78245}
+.pick{width:100%;margin-top:12px}
+button:disabled{background:#f5f7f9;color:#647689;border-color:transparent}
+footer,p{color:#536b7d;font-size:.82rem;margin-top:14px}
+.dot{display:inline-block;width:10px;height:10px;background:#e75530;border-radius:50%}
+.blue{background:#1e93d3;margin-left:10px}
+@media(max-width:540px){.metrics span{width:100%;display:flex;justify-content:space-between}article{padding:10px}}
+@media print{article{break-inside:avoid}button{display:none}}

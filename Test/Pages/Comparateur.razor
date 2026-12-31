@@ -1,0 +1,89 @@
+@using static Test.Pages.MoteurCheminement
+@using System.Globalization
+@{
+    var minimum = Variantes.FirstOrDefault(v => v.Coupe != null);
+    var nb = Variantes.Count(v => v.Coupe != null);
+}
+<section class="compare" aria-label="Comparateur de cheminements">
+    <div class="top">
+        <div><small>@(Fourreau ? "FOURREAUX · Ø INTÉRIEUR" : "CHEMINS DE CÂBLES · L × H")</small>
+            <h4>Comparaison des dimensions</h4>
+        </div>
+        <button type="button" @onclick="Fermer">Fermer</button>
+    </div>
+    <div class="metrics">
+        <span>Section des câbles <b>@Area(Variantes[0].Aire)</b></span>
+        <span>Avec réserve <b>@Area(Variantes[0].Besoin)</b></span>
+        <span>Placements complets <b>@nb / @Variantes.Length</b></span>
+    </div>
+    <div class="cards">
+        @foreach (var v in Variantes)
+        {
+            var current = v.Coupe != null && v.Coupe == Choix;
+            var used = v.Utile > 0 ? v.Aire / v.Utile * 100 : double.NaN;
+            var width = v.Dimension;
+            var height = Fourreau ? width : 54;
+            <article class="@(current ? "current" : "")">
+                <div class="heading">
+                    <strong>@(Fourreau ? $"Ø {width}" : $"{width} × 54") mm</strong>
+                    @if (v == minimum) { <span class="badge-min">Minimum trouvé</span> }
+                </div>
+                <div class="diagram">
+                    @if (v.Coupe is { } sol)
+                    {
+                        <svg viewBox="@($"-2 -2 {width+4} {height+4}")" role="img" aria-label="@($"Coupe {width} mm")">
+                            @if (Fourreau)
+                            {
+                                <circle cx="@N(width/2d)" cy="@N(width/2d)" r="@N(width/2d+0.6)" stroke="#526a7c" stroke-width="1.2" fill="white" />
+                            }
+                            else
+                            {
+                                <path d="@($"M-1 0V55H{width+1}V0")" stroke="#526a7c" stroke-width="2" fill="white" />
+                                @if (sol.Ecart > 0)
+                                {
+                                    <rect x="@N(sol.DebutEcart)" width="@N(sol.Ecart)" height="54" fill="#cad6df" />
+                                }
+                            }
+                            @foreach (var p in sol.Positions)
+                            {
+                                <circle class="cable" cx="@N(p.X)" cy="@N(p.Y)" r="@N(p.Rayon)" stroke="#18384e" stroke-width=".2"
+                                    fill="@(p.Famille == "Courant fort" ? "#e75530" : "#1e93d3")">
+                                    <title>@p.Type · @p.Reference · @p.Famille</title>
+                                </circle>
+                            }
+                        </svg>
+                    }
+                    else
+                    {
+                        <span class="reason">@v.Motif</span>
+                    }
+                </div>
+                <div class="pair">Occupation utile <b>@Pct(used)</b></div>
+                <div class="track"><div style="@($"width:{N(double.IsFinite(used) ? Math.Min(used,100) : 0)}%")"></div></div>
+                <div class="pair">Disponible <b>@Pct(100-used)</b></div>
+                <div class="pair">Section utile <b>@Area(v.Utile)</b></div>
+                <div class="pair">Marge après réserve <b>@Area(v.Utile-v.Besoin)</b></div>
+                @if (!Fourreau)
+                {
+                    <div class="pair">Couches <b>@(v.Coupe?.Couches.ToString() ?? "—")</b></div>
+                }
+                <button type="button" class="pick" disabled="@(v.Coupe == null)" @onclick="() => Selection.InvokeAsync(v.Coupe!)">
+                    @(current ? "Voir la coupe actuelle" : v.Coupe == null ? "Non retenu" : "Choisir cette dimension")
+                </button>
+            </article>
+        }
+    </div>
+    <footer><span class="dot"></span> Courant fort <span class="dot blue"></span> Courant faible · Échelle adaptée à chaque coupe.</footer>
+    <p>Les pourcentages utilisent la section utile du modèle. La marge correspond à la section utile moins le besoin avec réserve. Un placement complet reste à vérifier sur site. Toute modification de la saisie rétablit le choix automatique.</p>
+</section>
+@code {
+    [Parameter, EditorRequired] public Variante[] Variantes { get; set; } = [];
+    [Parameter] public bool Fourreau { get; set; }
+    [Parameter] public Solution? Choix { get; set; }
+    [Parameter] public EventCallback<Solution> Selection { get; set; }
+    [Parameter] public EventCallback Fermer { get; set; }
+    private static readonly CultureInfo Fr = CultureInfo.GetCultureInfo("fr-FR");
+    private static string N(double x) => x.ToString("0.######", CultureInfo.InvariantCulture);
+    private static string Area(double x) => (x/100).ToString("0.00", Fr) + " cm²";
+    private static string Pct(double x) => double.IsFinite(x) ? Math.Max(0,x).ToString("0.0", Fr) + " %" : "—";
+}

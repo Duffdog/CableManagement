@@ -90,7 +90,7 @@ else
     </div>
     <div class="output" aria-live="polite">
         <section>
-            <h4>Vue en coupe <span>Indicative</span></h4>
+            <h4 @ref="_titreCoupe" tabindex="-1">Vue en coupe <span>@(_manuel ? "Choix manuel" : "Indicative")</span></h4>
             @if (_solution is not { } sol)
             {
                 <div class="canvas empty">
@@ -131,6 +131,10 @@ else
                 <p class="alert alert-warning">Courants forts et faibles sans écart. Vérifier la séparation avant utilisation.</p>
             }
         }
+        @if (_variantes.Length > 0)
+        {
+            <button type="button" class="btn btn-success mb-3" @onclick="OuvrirComparatif">Comparer les dimensions (@_variantes.Length)</button>
+        }
         <details>
             <summary>Hypothèses et limites du calcul</summary>
             <p>Somme des sections circulaires extérieures. La majoration multiplie cette somme par 1 + p/100. Le mode libre la divise par 1 − p/100.</p>
@@ -140,8 +144,46 @@ else
         <small>Pré-dimensionnement géométrique. Vérifier séparément la thermique, les charges, le tirage et les exigences de séparation.</small>
     </div>
 </div>
+    @if (_ouvert && _variantes.Length > 0)
+    {
+        <div @ref="_comparatif" tabindex="-1">
+            <Comparateur Variantes="_variantes" Fourreau="Fourreau" Choix="_solution"
+                Selection="Choisir" Fermer="FermerComparatif" />
+        </div>
+    }
 }
 @code {
+    private MoteurCheminement.Variante[] _variantes = [];
+    private ElementReference _titreCoupe, _comparatif;
+    private bool _ouvert, _focusComparatif, _focusCoupe, _manuel;
+
+    private void OuvrirComparatif() => _ouvert = _focusComparatif = true;
+    private void FermerComparatif()
+    {
+        _ouvert = false;
+        _focusCoupe = true;
+    }
+    private void Choisir(MoteurCheminement.Solution choix)
+    {
+        _solution = choix;
+        _manuel = choix != _variantes.First(v => v.Coupe != null).Coupe;
+        if (!Fourreau && _autoCouches) _nombreCouchesManuel = choix.Couches;
+        FermerComparatif();
+    }
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_focusComparatif && _ouvert)
+        {
+            _focusComparatif = false;
+            await _comparatif.FocusAsync();
+        }
+        if (_focusCoupe)
+        {
+            _focusCoupe = false;
+            await _titreCoupe.FocusAsync();
+        }
+    }
+
     private bool Fourreau => _conduitType == "fourreau";
     private bool Mixte => _cables.Select(c => c.Category).Distinct().Count() > 1;
     private int _ecart;
@@ -154,6 +196,8 @@ else
     private void Actualiser()
     {
         _solution = null;
+        _variantes = [];
+        _manuel = _ouvert = _focusComparatif = false;
         if (_autoCouches) _nombreCouchesManuel = 1;
         if (_cables.Any(c => c.DiameterMm <= 0))
             _message = "Complète chaque référence de câble.";
@@ -167,8 +211,9 @@ else
         {
             var lignes = _cables.Select(c => new MoteurCheminement.Ligne(c.Type, c.Designation,
                 c.Category, c.DiameterMm, c.Quantity)).ToArray();
-            _solution = MoteurCheminement.Calculer(lignes, Fourreau, _reservePercent, _libre,
-                Fourreau ? 0 : _ecart, Fourreau || _autoCouches ? 9 : _nombreCouchesManuel);
+            _variantes = MoteurCheminement.Comparer(lignes, Fourreau, _reservePercent, _libre,
+                Fourreau ? 0 : _ecart, Fourreau || _autoCouches ? 9 : _nombreCouchesManuel).ToArray();
+            _solution = _variantes.FirstOrDefault(v => v.Coupe != null)?.Coupe;
             if (_solution == null)
                 _message = "Aucun placement complet trouvé avec ces réglages dans le catalogue.";
             else if (!Fourreau && _autoCouches)
